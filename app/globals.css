@@ -549,3 +549,55 @@ select:focus {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.model-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.routed {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--info);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stats-note {
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.stat-sub {
+  white-space: normal;
+}
+
+.tps-table {
+  font-size: 11px;
+}
+
+.tps-table th {
+  white-space: normal;
+  line-height: 1.3;
+  padding: 7px 8px;
+}
+
+.tps-table td {
+  padding: 6px 8px;
+}
+
+.tps-model {
+  white-space: normal;
+  word-break: break-word;
+  min-width: 140px;
+}
+
+.tps-cell {
+  min-width: 96px;
+}

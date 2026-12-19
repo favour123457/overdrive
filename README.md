@@ -26,7 +26,7 @@ Open http://localhost:3000.
 
 ## How it works
 
-1. **Race** — `POST /api/race` calls each of the first N candidate models in parallel at `{FIREWORKS_BASE_URL}/chat/completions` with `stream: true`. The response is a single multiplexed SSE stream that the page reads with `fetch` streaming.
+1. **Race** — `POST /api/race` calls the first N candidate models in parallel, plus Nexus Auto (`auto`), at `{FIREWORKS_BASE_URL}/chat/completions` with `stream: true`. The response is a single multiplexed SSE stream that the page reads with `fetch` streaming.
 2. **Stream** — Each token chunk is emitted as a `delta` event tagged with the model name and rendered live in that model's card. Models that return 404 / "not found" are marked `notfound` and skipped without stopping the race.
 3. **Test** — When a model finishes, its output is stripped of markdown fences, written as `solution.mjs` alongside your test file as `test.mjs` in a fresh temp directory, and run with `node --test test.mjs` in a child process with a 10-second timeout (`SIGKILL` on timeout). The card flips to `pass` or `fail`; failing cards show the tail of the test output.
 4. **Winner** — The first candidate whose tests pass is highlighted as the winner. Other cards are dimmed; still-running ones show `beaten` instead of pending. Testing continues so pass-rate stats cover every candidate.
@@ -36,9 +36,9 @@ The solution convention: models are asked to output a complete ES module (`solut
 ## Stats panel
 
 - **Time to first pass** — wall time from race start to the winner's passing test result.
-- **Tokens/s per model** — completion tokens divided by generation time (first token to finish), shown as a table with bars, plus token count and generation/test durations. Token counts use the API's `usage.completion_tokens` when present, otherwise one token per streamed chunk.
+- **Per-model timing** — for each model: time to first token (race call start to first streamed token), total latency (race call start to stream end), and **decode tok/s**, computed as `(tokens − 1) ÷ time after the first token`, with token count and test result/duration. Token counts use the API's `usage.completion_tokens` when present, otherwise one token per streamed chunk.
 - **Pass rate** — passed / tested candidates, with skipped (not found) models called out separately.
-- **Parallel vs sequential** — compares the time to the winner against the sum of every candidate's generation + test time (i.e. running the same attempts one after another), shown as a speedup multiple.
+- **Estimated sequential** — the sum of each model's total time (generation latency + tests), shown alongside the actual parallel time (time to the winner, or race end if none passed).
 
 ## Presets
 
@@ -47,6 +47,10 @@ The setup panel has three one-click demo tasks with their `node:test` files:
 - **CSV line parser** — quoted commas and escaped quotes.
 - **LRU cache** — `LRUCache` class with eviction and recency updates.
 - **Date-range overlap** — inclusive `YYYY-MM-DD` range intersection.
+
+## How Overdrive uses Nexus
+
+Overdrive was built through the Nexus CLI with OpenCode. Nexus Auto (`auto`) competes in every race as an extra candidate — it is always included regardless of N and its card is labeled "Nexus Auto". When the API response reports which model Nexus routed to (for example in the response body's `model` field or a routing response header), the card displays `routed to: <model>`. If no routed model is reported, nothing is shown.
 
 ## Project layout
 
@@ -60,7 +64,7 @@ app/
 lib/
   fireworks.ts        Fireworks streaming client (SSE parsing, usage, errors)
   runner.ts           temp-dir node:test runner with 10s timeout
-  models.ts           CANDIDATE_MODELS parsing and defaults
+  models.ts           CANDIDATE_MODELS parsing, defaults, Nexus Auto candidate
   presets.ts          demo tasks and test files
 ```
 

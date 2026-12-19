@@ -1,12 +1,15 @@
 "use client";
 
+import { modelLabel } from "@/lib/models";
+
 type StatCard = {
   model: string;
   status: string;
   tokens?: number;
-  genMs?: number;
+  ttftMs?: number | null;
   wallMs?: number;
-  tps?: number;
+  decodeMs?: number;
+  decodeTps?: number;
   testMs?: number;
 };
 
@@ -47,12 +50,8 @@ export default function StatsPanel({
     0,
   );
   const parallelMs = winner ? winner.timeToPassMs : raceTotalMs;
-  const speedup =
-    sequentialMs > 0 && parallelMs && parallelMs > 0
-      ? sequentialMs / parallelMs
-      : null;
 
-  const maxTps = Math.max(1, ...list.map((c) => c.tps ?? 0));
+  const maxTps = Math.max(1, ...list.map((c) => c.decodeTps ?? 0));
 
   return (
     <section className="panel stats-panel">
@@ -65,7 +64,7 @@ export default function StatsPanel({
           </div>
           <div className="stat-sub">
             {winner
-              ? winner.model
+              ? modelLabel(winner.model)
               : running
                 ? "waiting for a passing solution"
                 : "no passing solution yet"}
@@ -82,14 +81,16 @@ export default function StatsPanel({
           </div>
         </div>
         <div className="stat-tile">
-          <div className="stat-label">Parallel vs sequential</div>
+          <div className="stat-label">Estimated sequential</div>
           <div className="stat-value">
-            {speedup ? `${speedup.toFixed(1)}×` : "—"}
+            {sequentialMs > 0 ? fmtMs(sequentialMs) : "—"}
           </div>
           <div className="stat-sub">
             {sequentialMs > 0 && parallelMs
-              ? `sequential ${fmtMs(sequentialMs)} → parallel ${fmtMs(parallelMs)}`
-              : "comparing once attempts finish"}
+              ? `Σ model total time vs ${fmtMs(parallelMs)} parallel${
+                  winner ? " to winner" : ""
+                }`
+              : "waiting for attempts to finish"}
           </div>
         </div>
       </div>
@@ -99,33 +100,39 @@ export default function StatsPanel({
           <thead>
             <tr>
               <th>Model</th>
-              <th>Tokens/s</th>
+              <th>Time to first token</th>
+              <th>Total latency</th>
+              <th>Decode tok/s</th>
               <th>Tokens</th>
-              <th>Gen time</th>
               <th>Tests</th>
             </tr>
           </thead>
           <tbody>
             {list.map((c) => (
               <tr key={c.model}>
-                <td className="tps-model">{c.model}</td>
+                <td className="tps-model">{modelLabel(c.model)}</td>
+                <td>
+                  {c.ttftMs !== undefined && c.ttftMs !== null
+                    ? fmtMs(c.ttftMs)
+                    : "—"}
+                </td>
+                <td>{c.wallMs !== undefined ? fmtMs(c.wallMs) : "—"}</td>
                 <td>
                   <div className="tps-cell">
                     <div className="tps-bar-track">
                       <div
                         className="tps-bar"
                         style={{
-                          width: `${Math.max(2, ((c.tps ?? 0) / maxTps) * 100)}%`,
+                          width: `${Math.max(2, ((c.decodeTps ?? 0) / maxTps) * 100)}%`,
                         }}
                       />
                     </div>
                     <span className="tps-num">
-                      {c.tps ? fmtTps(c.tps) : "—"}
+                      {c.decodeTps ? fmtTps(c.decodeTps) : "—"}
                     </span>
                   </div>
                 </td>
                 <td>{c.tokens ?? "—"}</td>
-                <td>{c.genMs !== undefined ? fmtMs(c.genMs) : "—"}</td>
                 <td>
                   {c.testMs !== undefined ? (
                     <span className={c.status === "pass" ? "txt-pass" : "txt-fail"}>
@@ -139,6 +146,17 @@ export default function StatsPanel({
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="stats-note">
+        <div>
+          Decode tok/s = (tokens − 1) ÷ time after the first token.
+        </div>
+        <div>
+          Estimated sequential = sum of each model&apos;s total time (generation
+          latency + tests), compared with the actual parallel time (to the winner,
+          or race end if none passed).
+        </div>
       </div>
     </section>
   );

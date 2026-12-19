@@ -3,6 +3,7 @@
 import { useState } from "react";
 import StatsPanel from "./StatsPanel";
 import { PRESETS } from "@/lib/presets";
+import { modelLabel } from "@/lib/models";
 
 type CardStatus =
   | "streaming"
@@ -18,13 +19,15 @@ type CardState = {
   status: CardStatus;
   text: string;
   tokens?: number;
-  genMs?: number;
+  ttftMs?: number | null;
   wallMs?: number;
-  tps?: number;
+  decodeMs?: number;
+  decodeTps?: number;
   testMs?: number;
   timedOut?: boolean;
   output?: string;
   error?: string;
+  routedModel?: string;
   winner?: boolean;
 };
 
@@ -36,11 +39,13 @@ type RaceEvent =
       type: "done";
       model: string;
       tokens: number;
-      genMs: number;
+      ttftMs: number | null;
       wallMs: number;
-      tps: number;
+      decodeMs: number;
+      decodeTps: number;
     }
   | { type: "error"; model: string; message: string; notFound?: boolean }
+  | { type: "routed"; model: string; routedModel: string }
   | {
       type: "result";
       model: string;
@@ -105,13 +110,17 @@ export default function RaceApp({ availableModels }: { availableModels: string[]
         case "done":
           next.status = "done";
           next.tokens = evt.tokens;
-          next.genMs = evt.genMs;
+          next.ttftMs = evt.ttftMs;
           next.wallMs = evt.wallMs;
-          next.tps = evt.tps;
+          next.decodeMs = evt.decodeMs;
+          next.decodeTps = evt.decodeTps;
           break;
         case "error":
           next.status = evt.notFound ? "notfound" : "error";
           next.error = evt.message;
+          break;
+        case "routed":
+          next.routedModel = evt.routedModel;
           break;
         case "result":
           next.status = evt.passed ? "pass" : "fail";
@@ -232,7 +241,7 @@ export default function RaceApp({ availableModels }: { availableModels: string[]
               {Array.from({ length: availableModels.length }, (_, i) => i + 1).map(
                 (n) => (
                   <option key={n} value={n}>
-                    {n} candidate{n > 1 ? "s" : ""} of {availableModels.length}
+                    {n} of {availableModels.length} models + Nexus Auto
                   </option>
                 ),
               )}
@@ -244,6 +253,7 @@ export default function RaceApp({ availableModels }: { availableModels: string[]
           <div className="hint">
             Each model returns a complete <code>solution.mjs</code>. Your test file runs
             against it with <code>node --test</code> in a temp directory (10s timeout).
+            Nexus Auto always races as an extra candidate.
           </div>
           {raceError && <div className="error-banner">{raceError}</div>}
         </section>
@@ -276,7 +286,12 @@ export default function RaceApp({ availableModels }: { availableModels: string[]
                 }`}
               >
                 <header className="card-head">
-                  <span className="model-name">{model}</span>
+                  <div className="model-id">
+                    <span className="model-name">{modelLabel(model)}</span>
+                    {card.routedModel && (
+                      <span className="routed">routed to: {card.routedModel}</span>
+                    )}
+                  </div>
                   <div className="badges">
                     {card.winner && <span className="badge winner">Winner</span>}
                     {card.testMs !== undefined && (

@@ -5,11 +5,13 @@ export type StreamResult = {
   firstTokenAt: number | null;
   finishedAt: number;
   notFound: boolean;
+  routedModel?: string;
   error?: string;
 };
 
 export type StreamHandlers = {
   onDelta: (text: string) => void;
+  onRouted?: (routedModel: string) => void;
 };
 
 const SYSTEM_PROMPT =
@@ -94,6 +96,17 @@ export async function streamSolution(
   let tokens = 0;
   let chunkTokens = 0;
   let firstTokenAt: number | null = null;
+  let routedModel: string | undefined;
+  const reportRouted = (candidate: string | null | undefined) => {
+    if (routedModel || !candidate) return;
+    const value = candidate.trim();
+    if (!value || value === model) return;
+    routedModel = value;
+    handlers.onRouted?.(value);
+  };
+  for (const [name, value] of res.headers.entries()) {
+    if (/routed/i.test(name)) reportRouted(value);
+  }
   const decoder = new TextDecoder();
   let buffer = "";
 
@@ -111,6 +124,7 @@ export async function streamSolution(
         const payload = line.slice(5).trim();
         if (!payload || payload === "[DONE]") continue;
         let json: {
+          model?: string;
           choices?: { delta?: { content?: string | null } }[];
           usage?: { completion_tokens?: number } | null;
         };
@@ -119,6 +133,7 @@ export async function streamSolution(
         } catch {
           continue;
         }
+        reportRouted(json.model);
         const delta = json.choices?.[0]?.delta?.content;
         if (delta) {
           if (firstTokenAt === null) firstTokenAt = Date.now();

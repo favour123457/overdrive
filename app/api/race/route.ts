@@ -1,4 +1,4 @@
-import { getCandidateModels } from "@/lib/models";
+import { getRaceModels } from "@/lib/models";
 import { streamSolution } from "@/lib/fireworks";
 import { runTests } from "@/lib/runner";
 
@@ -21,9 +21,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "task and test are required" }, { status: 400 });
   }
 
-  const allModels = getCandidateModels();
-  const requested = Number.isFinite(body.n) ? Math.floor(body.n as number) : allModels.length;
-  const models = allModels.slice(0, Math.max(1, Math.min(allModels.length, requested)));
+  const models = getRaceModels(body.n);
   const encoder = new TextEncoder();
   const raceStartedAt = Date.now();
   let winner: string | null = null;
@@ -41,6 +39,7 @@ export async function POST(req: Request) {
             send({ type: "status", model, status: "streaming" });
             const result = await streamSolution(model, task, testCode, {
               onDelta: (text) => send({ type: "delta", model, text }),
+              onRouted: (routedModel) => send({ type: "routed", model, routedModel }),
             });
             if (result.error) {
               send({
@@ -52,16 +51,20 @@ export async function POST(req: Request) {
               return;
             }
             const wallMs = result.finishedAt - result.startedAt;
-            const genMs = result.finishedAt - (result.firstTokenAt ?? result.finishedAt);
-            const tps =
-              result.firstTokenAt && genMs > 0 ? (result.tokens / genMs) * 1000 : 0;
+            const ttftMs =
+              result.firstTokenAt !== null ? result.firstTokenAt - result.startedAt : null;
+            const decodeMs =
+              result.firstTokenAt !== null ? result.finishedAt - result.firstTokenAt : 0;
+            const decodeTokens = Math.max(0, result.tokens - 1);
+            const decodeTps = decodeMs > 0 ? (decodeTokens / decodeMs) * 1000 : 0;
             send({
               type: "done",
               model,
               tokens: result.tokens,
-              genMs,
+              ttftMs,
               wallMs,
-              tps,
+              decodeMs,
+              decodeTps,
             });
 
             send({ type: "status", model, status: "testing" });
